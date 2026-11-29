@@ -51,6 +51,6 @@
         <PackageReference Include="Kevlar" Version="1.5.2" />
         <PackageReference Include="Soenneker.Extensions.Configuration" Version="11.0.919" />
         <PackageReference Include="Soenneker.Extensions.Stream" Version="11.0.185" />
-        <PackageReference Include="Soenneker.Utils.MemoryStream" Version="11.0.1628" />
+        <PackageReference Include="Soenneker.Utils.MemoryStream" Version="11.0.1629" />
     </ItemGroup>
 </Project>
