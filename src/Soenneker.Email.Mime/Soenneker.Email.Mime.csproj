@@ -50,7 +50,7 @@
         <PackageReference Include="MailKit" Version="5.1.0" />
         <PackageReference Include="Soenneker.Utils.Retry" Version="11.0.1" />
         <PackageReference Include="Soenneker.Extensions.Configuration" Version="11.0.923" />
-        <PackageReference Include="Soenneker.Extensions.Stream" Version="11.0.194" />
+        <PackageReference Include="Soenneker.Extensions.Stream" Version="11.0.195" />
         <PackageReference Include="Soenneker.Utils.MemoryStream" Version="11.0.1658" />
     </ItemGroup>
 </Project>
