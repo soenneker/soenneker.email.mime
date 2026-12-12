@@ -1,7 +1,7 @@
 ﻿using MailKit.Net.Smtp;
 using MailKit.Security;
 using MailKit;
-using Kevlar;
+using Soenneker.Utils.Retry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using MimeKit;
@@ -37,7 +37,7 @@ public sealed class MimeUtil : IMimeUtil
     private readonly bool _useStartTls;
     private readonly bool _acceptAnyCert;
 
-    private readonly Shield _retryShield;
+    private readonly RetryPolicy _retryPolicy;
 
     public MimeUtil(IConfiguration config, ILogger<MimeUtil> logger, IMemoryStreamUtil memoryStreamUtil)
     {
@@ -58,23 +58,18 @@ public sealed class MimeUtil : IMimeUtil
             _useStartTls = config.GetValue("Smtp:UseStartTls", false);
         }
 
-        _retryShield = Shield.When<IOException>()
-                             .Or<SocketException>()
-                             .Or<TimeoutException>()
-                             .Or<SmtpProtocolException>()
-                             .Or<SmtpCommandException>(static ex => (int) ex.StatusCode is >= 400 and < 500)
-                             .Retry(options =>
-                             {
-                                 options.MaxRetries = 5;
-                                 options.Backoff = Backoff.Custom(static attempt => TimeSpan.FromSeconds(Math.Pow(2, attempt))
-                                     + TimeSpan.FromMilliseconds(RandomUtil.Next(100, 750)));
-                                 options.OnRetry = retry =>
-                                 {
-                                     _logger.LogWarning(retry.Exception, "[MimeUtil] Retry {attempt} after {timeSpan} for email send failure.",
-                                         retry.AttemptNumber + 1, retry.Delay);
-                                     return default;
-                                 };
-                             });
+        _retryPolicy = new RetryPolicy(5, Backoff.Custom(static attempt => TimeSpan.FromSeconds(Math.Pow(2, attempt))
+            + TimeSpan.FromMilliseconds(RandomUtil.Next(100, 750))))
+        {
+            ShouldRetry = static ex => ex is IOException or SocketException or TimeoutException or SmtpProtocolException ||
+                ex is SmtpCommandException smtp && (int) smtp.StatusCode is >= 400 and < 500,
+            OnRetry = retry =>
+            {
+                _logger.LogWarning(retry.Exception, "[MimeUtil] Retry {attempt} after {timeSpan} for email send failure.",
+                    retry.AttemptNumber + 1, retry.Delay);
+                return default;
+            }
+        };
     }
 
     public async ValueTask Send(MimeMessage message, CancellationToken cancellationToken = default)
@@ -87,7 +82,7 @@ public sealed class MimeUtil : IMimeUtil
 
         try
         {
-            await _retryShield.ExecuteAsync(ct => InternalSend(message, ct), cancellationToken).NoSync();
+            await _retryPolicy.RunAsync(ct => new ValueTask(InternalSend(message, ct)), cancellationToken).NoSync();
         }
         catch (Exception ex)
         {
