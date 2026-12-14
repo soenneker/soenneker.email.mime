@@ -15,7 +15,6 @@ using Soenneker.Utils.Random;
 using System;
 using System.IO;
 using System.Net.Sockets;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -140,7 +139,6 @@ public sealed class MimeUtil : IMimeUtil
 
         stream.ToStart();
 
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        return await reader.ReadToEndAsync(cancellationToken).NoSync();
+        return await stream.ToStr(leaveOpen: true, cancellationToken: cancellationToken).NoSync();
     }
 }
