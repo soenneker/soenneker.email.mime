@@ -36,7 +36,7 @@ public sealed class MimeUtil : IMimeUtil
     private readonly bool _useStartTls;
     private readonly bool _acceptAnyCert;
 
-    private readonly RetryPolicy _retryPolicy;
+    private readonly RetryPolicy? _retryPolicy;
 
     public MimeUtil(IConfiguration config, ILogger<MimeUtil> logger, IMemoryStreamUtil memoryStreamUtil)
     {
@@ -47,15 +47,15 @@ public sealed class MimeUtil : IMimeUtil
         _logContent = config.GetValue("Smtp:LogContent", false);
         _acceptAnyCert = config.GetValue("Smtp:AcceptAnyCert", false);
 
-        if (_enabled)
-        {
-            _username = config.GetStringStrict("Smtp:Username");
-            _password = config.GetStringStrict("Smtp:Password");
-            _host = config.GetStringStrict("Smtp:Host");
-            _port = (int)new System.ComponentModel.Int32Converter().ConvertFromInvariantString(config.GetStringStrict("Smtp:Port"))!;
-            _useSsl = bool.Parse(config.GetStringStrict("Smtp:UseSsl"));
-            _useStartTls = config.GetValue("Smtp:UseStartTls", false);
-        }
+        if (!_enabled)
+            return;
+
+        _username = config.GetStringStrict("Smtp:Username");
+        _password = config.GetStringStrict("Smtp:Password");
+        _host = config.GetStringStrict("Smtp:Host");
+        _port = (int)new System.ComponentModel.Int32Converter().ConvertFromInvariantString(config.GetStringStrict("Smtp:Port"))!;
+        _useSsl = bool.Parse(config.GetStringStrict("Smtp:UseSsl"));
+        _useStartTls = config.GetValue("Smtp:UseStartTls", false);
 
         _retryPolicy = new RetryPolicy(5, Backoff.Custom(static attempt => TimeSpan.FromSeconds(Math.Pow(2, attempt))
             + TimeSpan.FromMilliseconds(RandomUtil.Next(100, 750))))
@@ -75,13 +75,15 @@ public sealed class MimeUtil : IMimeUtil
     {
         if (!_enabled)
         {
-            _logger.LogInformation("[MimeUtil] SMTP sending disabled by config.");
+            if (_logger.IsEnabled(LogLevel.Information))
+                _logger.LogInformation("[MimeUtil] SMTP sending disabled by config.");
+
             return;
         }
 
         try
         {
-            await _retryPolicy.RunAsync(ct => new ValueTask(InternalSend(message, ct)), cancellationToken).NoSync();
+            await SendWithRetry(message, cancellationToken).NoSync();
         }
         catch (Exception ex)
         {
@@ -89,6 +91,9 @@ public sealed class MimeUtil : IMimeUtil
             throw;
         }
     }
+
+    private ValueTask SendWithRetry(MimeMessage message, CancellationToken cancellationToken) =>
+        _retryPolicy!.RunAsync(ct => new ValueTask(InternalSend(message, ct)), cancellationToken);
 
     public async Task InternalSend(MimeMessage message, CancellationToken cancellationToken = default)
     {
